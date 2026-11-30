@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      RULSTREAM_BOOTSTRAP: localhost:9092
+    steps:
+      - uses: actions/checkout@v4
+      # A real broker for the Kafka integration test (a service container cannot set the
+      # advertised address, so it is started by hand).
+      - name: Start Redpanda
+        run: |
+          docker run -d --name redpanda -p 9092:9092 redpandadata/redpanda:v24.2.7 \
+            redpanda start --mode dev-container --smp 1 \
+            --kafka-addr 0.0.0.0:9092 --advertise-kafka-addr localhost:9092
+          for i in $(seq 1 30); do
+            docker exec redpanda rpk cluster health | grep -q 'Healthy:.*true' && exit 0
+            sleep 2
+          done
+          docker logs redpanda; exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      # CPU-only PyTorch keeps the install small; the deep model test runs on it.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev,deep]"
+      - run: ruff check src tests
+      - run: ruff format --check src tests
+      - run: mypy src
+      - run: pytest -m "not network" --cov-report=xml
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t rulstream:ci .
+      - run: docker run --rm rulstream:ci --help
+      - run: docker compose config --quiet
+
+  # Downloads the real dataset, trains on FD001 and replays the held-out engines through the
+  # scorer, so a change in the upstream mirror or a pipeline regression shows up weekly.
+  smoke:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[kafka]"
+      - run: rulstream train --subset FD001 --models gbm,weibull_aft
+      - run: rulstream simulate --bundle artifacts/FD001.pkl --split val
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fd001-results
+          path: artifacts/FD001.json

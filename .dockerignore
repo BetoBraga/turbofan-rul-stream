@@ -1,0 +1,7 @@
+.git
+data
+artifacts
+reports
+docs
+tests
+**/__pycache__

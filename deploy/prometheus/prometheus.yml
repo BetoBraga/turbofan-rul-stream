@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # Every scorer replica is discovered through Docker's embedded DNS.
+  - job_name: rulstream-scorer
+    dns_sd_configs:
+      - names: [scorer]
+        type: A
+        port: 9108
+        refresh_interval: 10s

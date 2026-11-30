@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rulstream"
+version = "0.1.0"
+description = "Streaming predictive maintenance for turbofan engines: remaining-useful-life models, multivariate health monitoring and a Kafka scoring service."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Roberto Braga" }]
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "threadpoolctl>=3.1",
+  "httpx>=0.27",
+  "typer>=0.12",
+  "prometheus-client>=0.20",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+kafka = ["confluent-kafka>=2.4"]
+deep = ["torch>=2.2"]
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+  "ruff>=0.6",
+  "mypy>=1.10",
+  "confluent-kafka>=2.4",
+]
+
+[project.scripts]
+rulstream = "rulstream.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rulstream"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "SIM", "RUF"]
+# typer declares CLI options through call defaults; X/T2/SPE are standard math names
+# RUF005 misreads numpy broadcasting (array + list); RUF002 flags Greek letters in maths
+extend-ignore = ["B008", "N803", "N806", "RUF002", "RUF005"]
+
+[tool.mypy]
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --cov=rulstream --cov-report=term-missing"
+markers = [
+  "kafka: needs a running Kafka/Redpanda broker at RULSTREAM_BOOTSTRAP (deselect with -m 'not kafka')",
+  "network: downloads the real C-MAPSS archive",
+]
