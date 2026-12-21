@@ -2,6 +2,7 @@ import hashlib
 import io
 import zipfile
 
+import httpx
 import numpy as np
 import pytest
 
@@ -84,6 +85,71 @@ def test_download_is_a_noop_when_files_exist(tmp_path, monkeypatch):
 def test_data_dir_respects_env(monkeypatch, tmp_path):
     monkeypatch.setenv("RULSTREAM_DATA", str(tmp_path))
     assert data.data_dir() == tmp_path / "cmapss"
+
+
+def test_extract_direct_archive_verifies_hash(tmp_path):
+    blob, digest = _nested_zip({"train_FD001.txt": b"1 1\n"})
+    with zipfile.ZipFile(io.BytesIO(blob)) as outer:
+        direct = outer.read(data.INNER_ZIP)
+    data.extract_archive(direct, tmp_path, expected_sha256=digest)
+    assert (tmp_path / "train_FD001.txt").read_bytes() == b"1 1\n"
+    with pytest.raises(ValueError, match="hash mismatch"):
+        data.extract_archive(direct, tmp_path, expected_sha256="0" * 64)
+
+
+@pytest.mark.parametrize("failure", ["403", "connection", "invalid_zip"])
+def test_download_falls_back_to_verified_mirror(tmp_path, monkeypatch, failure):
+    blob, digest = _nested_zip({"train_FD001.txt": b"1 1\n"})
+    requests = []
+    extract = data.extract_archive
+
+    def handler(request):
+        requests.append(str(request.url))
+        if str(request.url) == data.CMAPSS_URL:
+            if failure == "connection":
+                raise httpx.ConnectError("offline", request=request)
+            if failure == "invalid_zip":
+                return httpx.Response(200, content=b"not a zip")
+            return httpx.Response(403)
+        return httpx.Response(200, content=blob)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(data.httpx, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(
+        data,
+        "extract_archive",
+        lambda content, dest: extract(content, dest, expected_sha256=digest),
+    )
+    assert data.download(tmp_path) == tmp_path
+    assert requests == [data.CMAPSS_URL, data.CMAPSS_MIRRORS[0]]
+    assert (tmp_path / "train_FD001.txt").read_bytes() == b"1 1\n"
+
+
+def test_download_explicit_source_does_not_fallback(tmp_path, monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(str(request.url))
+        return httpx.Response(403)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(data.httpx, "Client", lambda **kwargs: client)
+    url = "https://example.test/CMAPSSData.zip"
+    with pytest.raises(httpx.HTTPStatusError):
+        data.download(tmp_path, url=url)
+    assert requests == [url]
+
+
+def test_download_rejects_unverified_archive(tmp_path, monkeypatch):
+    blob, _ = _nested_zip({"train_FD001.txt": b"1 1\n"})
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, content=blob))
+    )
+    monkeypatch.setattr(data.httpx, "Client", lambda **kwargs: client)
+
+    with pytest.raises(ValueError, match="hash mismatch"):
+        data.download(tmp_path)
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.network
