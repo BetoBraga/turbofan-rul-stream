@@ -17,7 +17,7 @@ jobs:
     env:
       RULSTREAM_BOOTSTRAP: localhost:9092
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       # A real broker for the Kafka integration test (a service container cannot set the
       # advertised address, so it is started by hand).
       - name: Start Redpanda
@@ -30,7 +30,7 @@ jobs:
             sleep 2
           done
           docker logs redpanda; exit 1
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -45,7 +45,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker build -t rulstream:ci .
       - run: docker run --rm rulstream:ci --help
       - run: docker compose config --quiet
@@ -56,14 +56,14 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -e ".[kafka]"
       - run: rulstream train --subset FD001 --models gbm,weibull_aft
       - run: rulstream simulate --bundle artifacts/FD001.pkl --split val
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: fd001-results
           path: artifacts/FD001.json
