@@ -165,7 +165,7 @@ engines stop before failure, so only those within 50 cycles of it are expected t
 
 ```bash
 pip install -e ".[dev,deep]"      # or ".[kafka]" for just the streaming parts
-rulstream download                # NASA PCoE mirror, SHA-256 pinned
+rulstream download                # NASA Open Data Portal, Zenodo fallback; SHA-256 pinned
 rulstream benchmark               # all subsets and models; writes artifacts/ and docs/figures/
 rulstream simulate --bundle artifacts/FD001.pkl --split val   # broker-free end to end
 ```
@@ -240,7 +240,7 @@ deploy/              Prometheus scrape config, Grafana provisioning and dashboar
 
 * A. Saxena, K. Goebel, D. Simon and N. Eklund, "Damage Propagation Modeling for Aircraft
   Engine Run-to-Failure Simulation", PHM 2008. Dataset from the NASA Prognostics Center of
-  Excellence data repository. It is downloaded at run time and not redistributed here.
+  Excellence data repository. It is downloaded at run time from the [NASA Open Data Portal](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data), with a [Zenodo fallback](https://zenodo.org/records/15346912) referenced by NASA progpy. Both sources must match the pinned SHA-256 of CMAPSSData.zip; the dataset is not redistributed here.
 * Y. Romano, E. Patterson and E. Candès, "Conformalized Quantile Regression", NeurIPS 2019.
 * Y. Gal and Z. Ghahramani, "Dropout as a Bayesian Approximation", ICML 2016.
 * J. E. Jackson, *A User's Guide to Principal Components*, Wiley, 1991 (T² and Q statistics).
