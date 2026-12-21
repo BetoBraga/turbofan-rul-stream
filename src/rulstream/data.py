@@ -15,11 +15,9 @@ import pandas as pd
 
 from rulstream.config import RAW_COLS, RUL_CAP, SUBSETS
 
-# NASA Prognostics Center of Excellence mirror. The archive nests the data zip inside a folder.
-CMAPSS_URL = (
-    "https://phm-datasets.s3.amazonaws.com/NASA/"
-    "6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip"
-)
+# The NASA portal and NASA progpy's Zenodo source provide the direct CMAPSSData.zip.
+CMAPSS_URL = "https://data.nasa.gov/docs/legacy/CMAPSSData.zip"
+CMAPSS_MIRRORS = ("https://zenodo.org/records/15346912/files/CMAPSSData.zip?download=1",)
 INNER_ZIP = "6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip"
 INNER_SHA256 = "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f"
 
@@ -44,21 +42,29 @@ class Subset:
 
 
 def download(dest: Path | None = None, *, url: str = CMAPSS_URL) -> Path:
-    """Fetch the archive once, check the inner zip against a pinned hash and extract it."""
+    """Fetch from a trusted source, verify the pinned zip hash and extract it."""
     dest = dest or data_dir()
     if all((dest / f"train_{s}.txt").exists() for s in SUBSETS):
         return dest
     dest.mkdir(parents=True, exist_ok=True)
+    urls = (url, *CMAPSS_MIRRORS) if url == CMAPSS_URL else (url,)
     with httpx.Client(follow_redirects=True, timeout=120) as client:
-        resp = client.get(url)
-        resp.raise_for_status()
-    extract_archive(resp.content, dest)
-    return dest
+        for index, candidate in enumerate(urls):
+            try:
+                resp = client.get(candidate)
+                resp.raise_for_status()
+                extract_archive(resp.content, dest)
+            except (httpx.HTTPError, zipfile.BadZipFile, ValueError):
+                if index == len(urls) - 1:
+                    raise
+                continue
+            return dest
+    raise RuntimeError("No C-MAPSS download sources configured")
 
 
 def extract_archive(outer_bytes: bytes, dest: Path, *, expected_sha256: str = INNER_SHA256) -> None:
     with zipfile.ZipFile(io.BytesIO(outer_bytes)) as outer:
-        inner_bytes = outer.read(INNER_ZIP)
+        inner_bytes = outer.read(INNER_ZIP) if INNER_ZIP in outer.namelist() else outer_bytes
     digest = hashlib.sha256(inner_bytes).hexdigest()
     if digest != expected_sha256:
         raise ValueError(f"CMAPSSData.zip hash mismatch: {digest} != {expected_sha256}")
